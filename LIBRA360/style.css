@@ -2029,3 +2029,39 @@ html[data-theme=light] .page.sensor-data-page .sensor-channel-card{
   .side-bottom .powered{gap:6px;margin-top:12px;font-size:10px;white-space:nowrap}
   .side-bottom .firebase-mark svg{width:18px;height:18px}
 }
+
+/* Small-screen layout safeguards: let headings wrap and prevent flex/grid
+   children from forcing the viewport wider than the device. */
+@media(max-width:760px){
+  .shell,.main,.page,.page>*,.card{min-width:0}
+  .top{align-items:flex-start;flex-wrap:wrap;row-gap:10px}
+  .top>div:first-child{flex:1 1 180px;min-width:0}
+  .top h1,.top .muted{max-width:none;overflow-wrap:anywhere}
+  .actions{flex:0 0 auto;margin-left:auto}
+  .actions>.btn{white-space:nowrap}
+  .bmkg-details span,.quake-row>*{min-width:0;overflow-wrap:anywhere}
+  .source-note{overflow-wrap:anywhere}
+  .table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+}
+
+@media(max-width:360px){
+  .top h1{font-size:19px}
+  .actions>.btn{padding:6px 7px;font-size:10px}
+}
+
+/* Rolling live chart presentation */
+.chart-live-actions{display:flex;align-items:center;gap:13px;flex:none}
+.live-tag{display:inline-flex;align-items:center;gap:7px;color:#19e5a3;font-size:11px;font-weight:800;letter-spacing:.08em}
+.live-tag i{width:9px;height:9px;border-radius:50%;background:currentColor;box-shadow:0 0 12px currentColor;animation:live-pulse 1.5s ease-in-out infinite}
+.live-tag[data-state=wait]{color:var(--muted)}
+.live-tag[data-state=wait] i{box-shadow:none;animation:none}
+@keyframes live-pulse{50%{opacity:.45;box-shadow:0 0 3px currentColor}}
+.dashboard-main-grid>.chart-card{min-height:440px}
+.dashboard-main-grid>.chart-card>.chart{height:300px;min-height:260px;margin-top:8px}
+.dashboard-main-grid>.chart-card>.chart-legend{justify-content:flex-start;gap:16px;margin-top:9px}
+.dashboard-main-grid .chart-legend i{width:25px;height:4px;border-radius:99px}
+@media(max-width:760px){
+  .dashboard-main-grid>.chart-card{min-height:360px}
+  .dashboard-main-grid>.chart-card>.chart{height:235px;min-height:210px}
+}
+@media(prefers-reduced-motion:reduce){.live-tag i{animation:none}}

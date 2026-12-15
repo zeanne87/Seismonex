@@ -115,9 +115,9 @@ if (recoveredActiveEvents) save("seismonex.events", history);
 let motionChart = null;
 let axisChart = null;
 let lastUsgsFetch = 0;
-let chartWindowHours = 1;
+const CHART_WINDOW_MS = 35 * 1000;
 let chartSamples = [];
-const MAX_CHART_HISTORY_MS = 24 * 60 * 60 * 1000;
+const MAX_CHART_HISTORY_MS = 2 * 60 * 1000;
 let visibleChartSamples = 0;
 let visibleAxisSamples = 0;
 
@@ -226,7 +226,7 @@ function initCharts() {
       x: {
         type: "linear",
         title: {
-          display: true,
+          display: false,
           text: "Device timestamp",
           color: tick,
           font: {
@@ -235,8 +235,8 @@ function initCharts() {
         },
         ticks: {
           color: tick,
-          count: 7,
-          maxTicksLimit: 7,
+          maxTicksLimit: 8,
+          stepSize: 5000,
           padding: 8,
           callback: (value, index, ticks) => {
             const timestamp = new Date(Number(value));
@@ -244,8 +244,9 @@ function initCharts() {
               ? new Date(Number(ticks[index - 1].value))
               : null;
             const timeLabel = timestamp.toLocaleTimeString([], {
-              hour: "2-digit",
-              minute: "2-digit"
+              hour: "numeric",
+              minute: "2-digit",
+              second: "2-digit"
             });
 
             if (
@@ -297,8 +298,14 @@ function initCharts() {
         }
       },
       legend: {
+        display: true,
+        position: "top",
+        align: "center",
         labels: {
-          color: tick
+          color: tick,
+          boxWidth: 30,
+          boxHeight: 12,
+          padding: 14
         }
       }
     }
@@ -310,9 +317,9 @@ function initCharts() {
     borderColor: color,
     backgroundColor: color,
     borderWidth: 2,
-    tension: 0.25,
-    pointRadius: 1.5,
-    pointHoverRadius: 4,
+    tension: 0.4,
+    pointRadius: 0,
+    pointHoverRadius: 3,
     parsing: false,
     yAxisID: axis
   });
@@ -347,7 +354,7 @@ function initCharts() {
           ...baseOptions.plugins,
           legend: {
             ...baseOptions.plugins.legend,
-            display: false
+            display: true
           }
         },
 
@@ -393,31 +400,36 @@ function initCharts() {
 }
 
 function addChartSample(reading) {
-  if (paused || !Number.isFinite(reading.sensorTime)) return;
+  if (paused) return;
+
+  // Use browser receive time for the live x-axis. Device timestamps may only
+  // have one-second resolution or stay unchanged between sensor updates.
+  const sampleTime = Number.isFinite(reading.receivedAt)
+    ? reading.receivedAt
+    : Date.now();
+  if (!Number.isFinite(sampleTime)) return;
 
   chartSamples.push({
-    time: reading.sensorTime,
+    time: sampleTime,
     piezo: Number.isFinite(reading.piezoValue) ? reading.piezoValue : null,
     dynamic: Number.isFinite(reading.dynamic) ? reading.dynamic : null,
-    x: reading.axes ? reading.x : null,
-    y: reading.axes ? reading.y : null,
-    z: reading.axes ? reading.z : null
+    x: Number.isFinite(reading.x) ? reading.x : null,
+    y: Number.isFinite(reading.y) ? reading.y : null,
+    z: Number.isFinite(reading.z) ? reading.z : null
   });
 
-  const oldestTime = reading.sensorTime - MAX_CHART_HISTORY_MS;
+  const oldestTime = sampleTime - MAX_CHART_HISTORY_MS;
   chartSamples = chartSamples.filter(sample => sample.time >= oldestTime);
   renderCharts();
 }
 
-function renderCharts() {
-  const endTime = chartSamples.length
-    ? Math.max(...chartSamples.map(sample => sample.time))
-    : Date.now();
-  const startTime = endTime - chartWindowHours * 60 * 60 * 1000;
+function renderCharts(now = Date.now()) {
+  const endTime = now;
+  const startTime = endTime - CHART_WINDOW_MS;
   const samples = chartSamples
-    .filter(sample => sample.time >= startTime)
+    .filter(sample => sample.time >= startTime && sample.time <= endTime)
     .sort((left, right) => left.time - right.time);
-  updateEmptyTimeAxis();
+  updateEmptyTimeAxis(now);
   visibleChartSamples = samples.filter(sample =>
     Number.isFinite(sample.piezo) ||
     Number.isFinite(sample.dynamic)
@@ -439,6 +451,31 @@ function renderCharts() {
         y: values[index](sample)
       }));
     });
+
+    if (chart === motionChart) {
+      const setRange = (axis, readings, proportionalPadding, minimumPadding) => {
+        const finite = readings.filter(Number.isFinite);
+        if (!finite.length) {
+          chart.options.scales[axis].min = undefined;
+          chart.options.scales[axis].max = undefined;
+          return;
+        }
+        const minimum = Math.min(...finite);
+        const maximum = Math.max(...finite);
+        const center = (minimum + maximum) / 2;
+        const halfSpan = Math.max(
+          (maximum - minimum) / 2,
+          Math.abs(center) * proportionalPadding,
+          minimumPadding
+        );
+        chart.options.scales[axis].min = center - halfSpan;
+        chart.options.scales[axis].max = center + halfSpan;
+      };
+
+      setRange("y", samples.map(sample => sample.piezo), 0.05, 1);
+      setRange("y1", samples.map(sample => sample.dynamic), 0.0002, 0.00005);
+    }
+
     chart.update("none");
   }
 
@@ -487,7 +524,7 @@ function updateEmptyTimeAxis(now = Date.now()) {
     plot.append(axis);
   }
 
-  const start = now - chartWindowHours * 60 * 60 * 1000;
+  const start = now - CHART_WINDOW_MS;
   const tickCount = axis.querySelectorAll(".empty-time-tick").length;
   const times = Array.from(
     { length: tickCount },
@@ -501,7 +538,8 @@ function updateEmptyTimeAxis(now = Date.now()) {
     });
     const timeLabel = time.toLocaleTimeString([], {
       hour: "numeric",
-      minute: "2-digit"
+      minute: "2-digit",
+      second: "2-digit"
     });
     const dateElement = tick.querySelector(".empty-time-date");
     const timeElement = tick.querySelector(".empty-time-value");
@@ -637,6 +675,7 @@ function processSensorData(data) {
     yRaw,
     zRaw
   ].every(Number.isFinite);
+  const hasAxisReadings = [xRaw, yRaw, zRaw].some(Number.isFinite);
 
   // Convert acceleration from m/s² to g.
   const unit =
@@ -681,6 +720,9 @@ function processSensorData(data) {
   const hasAcceleration = Number.isFinite(dynamic);
   const hasSensorReading =
     hasAcceleration ||
+    Number.isFinite(xRaw) ||
+    Number.isFinite(yRaw) ||
+    Number.isFinite(zRaw) ||
     Number.isFinite(swRaw) ||
     Number.isFinite(piezoValue) ||
     Number.isFinite(piezoPeak) ||
@@ -693,10 +735,12 @@ function processSensorData(data) {
   }
 
   const sensorTime = sensorTimestamp(data[FIELDS.time]);
-  const time = sensorTime ?? Date.now();
+  const receivedAt = Date.now();
+  const time = sensorTime ?? receivedAt;
 
   const reading = {
     time,
+    receivedAt,
     sensorTime,
 
     x,
@@ -704,6 +748,7 @@ function processSensorData(data) {
     z,
 
     axes,
+    hasAxisReadings,
     hasAcceleration,
     hasChartValues:
       Number.isFinite(piezoValue) || hasAcceleration,
@@ -758,6 +803,13 @@ function renderSensors() {
     latest &&
     Date.now() - lastUpdate <
       SETTINGS.offlineAfterSec * 1000;
+
+  const chartLiveTag = $("#chartLiveTag");
+  if (chartLiveTag) {
+    chartLiveTag.dataset.state = online ? "ok" : "wait";
+    const label = chartLiveTag.querySelector("span");
+    if (label) label.textContent = online ? "LIVE" : "WAITING";
+  }
 
   if (!online && activeEventId) {
     const activeEvent = history.find(event => event.id === activeEventId);
@@ -898,7 +950,7 @@ function renderSensors() {
       : !latest
         ? "No data yet"
         : !latest.sensorTime
-          ? "Timestamp unavailable"
+          ? "Using receive time"
           : !latest.hasChartValues
             ? "No plotted sensor values"
           : "No readings in this range";
@@ -907,7 +959,7 @@ function renderSensors() {
       : !latest
         ? "Waiting for sensor readings..."
         : !latest.sensorTime
-          ? "The device data has no usable timestamp field."
+          ? "No device timestamp; live samples are timed when received."
           : !latest.hasChartValues
             ? "No Piezo or acceleration value is available for this graph."
             : "Waiting for timestamped readings in the selected window.";
@@ -921,7 +973,7 @@ function renderSensors() {
   if ($("#axisChartEmpty")) {
     $("#axisChartEmpty").textContent = firebaseError
       ? "Firebase connection unavailable"
-      : latest && !latest.axes
+      : latest && !latest.hasAxisReadings
         ? "MPU6050 axis readings are not available."
         : "Waiting for MPU6050 axis readings...";
     $("#axisChartEmpty").hidden =
@@ -1022,13 +1074,13 @@ function renderSensors() {
     r.axes ? fmt(r.total) + " g" : "—";
 
   $("#axisX").textContent =
-    r.axes ? fmt(r.x) + " g" : "—";
+    Number.isFinite(r.x) ? fmt(r.x) + " g" : "—";
 
   $("#axisY").textContent =
-    r.axes ? fmt(r.y) + " g" : "—";
+    Number.isFinite(r.y) ? fmt(r.y) + " g" : "—";
 
   $("#axisZ").textContent =
-    r.axes ? fmt(r.z) + " g" : "—";
+    Number.isFinite(r.z) ? fmt(r.z) + " g" : "—";
 
   setPill(
     "#mpuBadge",
@@ -1888,19 +1940,6 @@ $("#pause").onclick = () => {
   );
 };
 
-document.querySelectorAll("[data-window-hours]").forEach(button => {
-  button.addEventListener("click", () => {
-    chartWindowHours = Number(button.dataset.windowHours);
-    document.querySelectorAll("[data-window-hours]").forEach(option => {
-      const selected = option === button;
-      option.classList.toggle("on", selected);
-      option.setAttribute("aria-pressed", String(selected));
-    });
-    renderCharts();
-    renderSensors();
-  });
-});
-
 $("#chartFullscreen").addEventListener("click", async () => {
   try {
     if (document.fullscreenElement) {
@@ -2286,7 +2325,7 @@ function updateClock() {
         second: "2-digit"
       });
   }
-  updateEmptyTimeAxis();
+  if (!paused) renderCharts();
 }
 
 updateClock();
