@@ -59,6 +59,20 @@ function timeText(value) {
     : date.toLocaleString();
 }
 
+function sensorTimestamp(value) {
+  const numeric = num(value);
+  if (Number.isFinite(numeric) && numeric > 0) {
+    return numeric < 1e12 ? numeric * 1000 : numeric;
+  }
+
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  return null;
+}
+
 /* =========================================
    APPLICATION STATE
 ========================================= */
@@ -75,9 +89,12 @@ let settings = getSaved("seismonex.settings", {
 
 let history = getSaved("seismonex.events", []);
 let contacts = getSaved("seismonex.contacts", []);
+let responseContacts = getSaved("seismonex.responseContacts", {});
+let editingResponseContactId = null;
 
 let latest = null;
 let lastUpdate = 0;
+let firebaseError = false;
 let activeEventId = null;
 let paused = false;
 let calibrationSession = null;
@@ -98,6 +115,11 @@ if (recoveredActiveEvents) save("seismonex.events", history);
 let motionChart = null;
 let axisChart = null;
 let lastUsgsFetch = 0;
+let chartWindowHours = 1;
+let chartSamples = [];
+const MAX_CHART_HISTORY_MS = 24 * 60 * 60 * 1000;
+let visibleChartSamples = 0;
+let visibleAxisSamples = 0;
 
 const pages = {
   dashboard: [
@@ -110,11 +132,11 @@ const pages = {
   ],
   bmkg: [
     "Philippines Earthquake Update",
-    "Recent USGS events in and around the Philippines"
+    "Recent catalog reports around the Philippines"
   ],
   alerts: [
     "Safety guide",
-    "Earthquake preparedness information"
+    "Be prepared. Know what to do before, during, and after an earthquake."
   ],
   history: [
     "Event history",
@@ -122,7 +144,7 @@ const pages = {
   ],
   contacts: [
     "Emergency contacts",
-    "Emergency personnel"
+    "Important hotlines and local response contacts"
   ],
   settings: [
     "Settings",
@@ -193,6 +215,7 @@ function initCharts() {
     responsive: true,
     maintainAspectRatio: false,
     animation: false,
+    parsing: false,
 
     interaction: {
       mode: "index",
@@ -201,18 +224,58 @@ function initCharts() {
 
     scales: {
       x: {
+        type: "linear",
+        title: {
+          display: true,
+          text: "Device timestamp",
+          color: tick,
+          font: {
+            size: 10
+          }
+        },
         ticks: {
           color: tick,
-          maxTicksLimit: 6
+          count: 7,
+          maxTicksLimit: 7,
+          padding: 8,
+          callback: (value, index, ticks) => {
+            const timestamp = new Date(Number(value));
+            const previousTimestamp = index
+              ? new Date(Number(ticks[index - 1].value))
+              : null;
+            const timeLabel = timestamp.toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit"
+            });
+
+            if (
+              !previousTimestamp ||
+              previousTimestamp.toDateString() !== timestamp.toDateString()
+            ) {
+              return [
+                timestamp.toLocaleDateString([], {
+                  month: "short",
+                  day: "numeric"
+                }),
+                timeLabel
+              ];
+            }
+
+            return timeLabel;
+          }
         },
         grid: {
+          drawOnChartArea: false,
           color: grid
         }
       },
 
       y: {
         ticks: {
-          color: tick
+          color: tick,
+          autoSkip: false,
+          count: 6,
+          padding: 12
         },
         grid: {
           color: grid
@@ -221,6 +284,18 @@ function initCharts() {
     },
 
     plugins: {
+      decimation: {
+        enabled: true,
+        algorithm: "min-max",
+        threshold: 2000
+      },
+      tooltip: {
+        callbacks: {
+          title: items => items.length
+            ? new Date(items[0].parsed.x).toLocaleString()
+            : ""
+        }
+      },
       legend: {
         labels: {
           color: tick
@@ -236,7 +311,9 @@ function initCharts() {
     backgroundColor: color,
     borderWidth: 2,
     tension: 0.25,
-    pointRadius: 0,
+    pointRadius: 1.5,
+    pointHoverRadius: 4,
+    parsing: false,
     yAxisID: axis
   });
 
@@ -266,6 +343,14 @@ function initCharts() {
       options: {
         ...baseOptions,
 
+        plugins: {
+          ...baseOptions.plugins,
+          legend: {
+            ...baseOptions.plugins.legend,
+            display: false
+          }
+        },
+
         scales: {
           ...baseOptions.scales,
 
@@ -277,7 +362,10 @@ function initCharts() {
             },
 
             ticks: {
-              color: tick
+              color: tick,
+              autoSkip: false,
+              count: 6,
+              padding: 12
             }
           }
         }
@@ -305,45 +393,141 @@ function initCharts() {
 }
 
 function addChartSample(reading) {
-  if (paused) return;
+  if (paused || !Number.isFinite(reading.sensorTime)) return;
 
-  const label =
-    new Date(reading.time).toLocaleTimeString();
+  chartSamples.push({
+    time: reading.sensorTime,
+    piezo: Number.isFinite(reading.piezoValue) ? reading.piezoValue : null,
+    dynamic: Number.isFinite(reading.dynamic) ? reading.dynamic : null,
+    x: reading.axes ? reading.x : null,
+    y: reading.axes ? reading.y : null,
+    z: reading.axes ? reading.z : null
+  });
 
-  function add(chart, values) {
+  const oldestTime = reading.sensorTime - MAX_CHART_HISTORY_MS;
+  chartSamples = chartSamples.filter(sample => sample.time >= oldestTime);
+  renderCharts();
+}
+
+function renderCharts() {
+  const endTime = chartSamples.length
+    ? Math.max(...chartSamples.map(sample => sample.time))
+    : Date.now();
+  const startTime = endTime - chartWindowHours * 60 * 60 * 1000;
+  const samples = chartSamples
+    .filter(sample => sample.time >= startTime)
+    .sort((left, right) => left.time - right.time);
+  updateEmptyTimeAxis();
+  visibleChartSamples = samples.filter(sample =>
+    Number.isFinite(sample.piezo) ||
+    Number.isFinite(sample.dynamic)
+  ).length;
+  visibleAxisSamples = samples.filter(sample =>
+    Number.isFinite(sample.x) ||
+    Number.isFinite(sample.y) ||
+    Number.isFinite(sample.z)
+  ).length;
+
+  function update(chart, values) {
     if (!chart) return;
-
-    chart.data.labels.push(label);
-
+    chart.data.labels = [];
+    chart.options.scales.x.min = samples.length ? startTime : undefined;
+    chart.options.scales.x.max = samples.length ? endTime : undefined;
     chart.data.datasets.forEach((dataset, index) => {
-      dataset.data.push(values[index]);
+      dataset.data = samples.map(sample => ({
+        x: sample.time,
+        y: values[index](sample)
+      }));
     });
-
-    if (chart.data.labels.length > 60) {
-      chart.data.labels.shift();
-
-      chart.data.datasets.forEach(dataset => {
-        dataset.data.shift();
-      });
-    }
-
     chart.update("none");
   }
 
-  add(motionChart, [
-    Number.isFinite(reading.piezoValue)
-      ? reading.piezoValue
-      : null,
-
-    reading.dynamic
+  update(motionChart, [
+    sample => sample.piezo,
+    sample => sample.dynamic
   ]);
+  update(axisChart, [
+    sample => sample.x,
+    sample => sample.y,
+    sample => sample.z
+  ]);
+}
 
-  if (reading.axes) {
-    add(axisChart, [
-      reading.x,
-      reading.y,
-      reading.z
-    ]);
+function updateEmptyTimeAxis(now = Date.now()) {
+  const emptyChart = $("#chartEmpty");
+  const plot = emptyChart?.querySelector(".empty-plot");
+  if (!plot) return;
+
+  const yTicks = emptyChart.querySelectorAll(".empty-y-axis span");
+  if (yTicks.length && yTicks[yTicks.length - 1].textContent === "0") {
+    yTicks[yTicks.length - 1].textContent = "0.0";
+  }
+  emptyChart.querySelector(".empty-x-label")?.remove();
+
+  let axis = $("#emptyTimeAxis");
+  if (!axis) {
+    axis = document.createElement("div");
+    axis.id = "emptyTimeAxis";
+    axis.className = "empty-time-axis";
+
+    Array.from({ length: 7 }).forEach(() => {
+      const tick = document.createElement("span");
+      tick.className = "empty-time-tick";
+      tick.append(
+        Object.assign(document.createElement("small"), {
+          className: "empty-time-date"
+        }),
+        Object.assign(document.createElement("b"), {
+          className: "empty-time-value"
+        })
+      );
+      axis.append(tick);
+    });
+
+    plot.append(axis);
+  }
+
+  const start = now - chartWindowHours * 60 * 60 * 1000;
+  const tickCount = axis.querySelectorAll(".empty-time-tick").length;
+  const times = Array.from(
+    { length: tickCount },
+    (_, index) => start + ((now - start) * index) / (tickCount - 1)
+  );
+  axis.querySelectorAll(".empty-time-tick").forEach((tick, index) => {
+    const time = new Date(times[index]);
+    const dateLabel = time.toLocaleDateString([], {
+      month: "short",
+      day: "numeric"
+    });
+    const timeLabel = time.toLocaleTimeString([], {
+      hour: "numeric",
+      minute: "2-digit"
+    });
+    const dateElement = tick.querySelector(".empty-time-date");
+    const timeElement = tick.querySelector(".empty-time-value");
+    if (dateElement.textContent !== dateLabel) {
+      dateElement.textContent = dateLabel;
+    }
+    if (timeElement.textContent !== timeLabel) {
+      timeElement.textContent = timeLabel;
+    }
+  });
+
+}
+
+function setOverall(severity, title, summary) {
+  const overall = $("#overallDecision");
+  if (!overall) return;
+
+  overall.dataset.sev = severity;
+  const titleElement = $("#overallTitle");
+  const summaryElement = $("#overallSummary");
+
+  if (titleElement && summaryElement) {
+    titleElement.textContent = title;
+    summaryElement.textContent = summary;
+  } else {
+    overall.textContent = title;
   }
 }
 
@@ -388,7 +572,12 @@ function logEvent(reading) {
       activeEvent.endTime = reading.time;
       activeEvent.durationMs = Math.max(0, reading.time - activeEvent.startTime);
       if (reading.severity === "critical") activeEvent.level = "critical";
-      activeEvent.peakDynamicG = Math.max(activeEvent.peakDynamicG ?? 0, reading.dynamic);
+      if (Number.isFinite(reading.dynamic)) {
+        activeEvent.peakDynamicG = Math.max(
+          activeEvent.peakDynamicG ?? reading.dynamic,
+          reading.dynamic
+        );
+      }
       activeEvent.latestReadings = snapshot;
     } else {
       const event = {
@@ -400,7 +589,9 @@ function logEvent(reading) {
         level: reading.severity,
         location: settings.location || "Not configured",
         movement: fmt(reading.dynamic) + " g dynamic acceleration",
-        peakDynamicG: reading.dynamic,
+        peakDynamicG: Number.isFinite(reading.dynamic)
+          ? reading.dynamic
+          : null,
         readings: snapshot,
         latestReadings: snapshot,
         status: "Pending"
@@ -472,13 +663,6 @@ function processSensorData(data) {
       ? Math.abs(acceleration * unit - 1)
       : NaN;
 
-  if (!Number.isFinite(dynamic)) {
-    showBanner(
-      "No usable acceleration value found in Firebase."
-    );
-    return;
-  }
-
   const swRaw = num(data.sw420);
 
   const sw = Number.isFinite(swRaw)
@@ -494,22 +678,35 @@ function processSensorData(data) {
       ? piezoStatus !== 0
       : null;
 
-  let time = num(data[FIELDS.time]);
+  const hasAcceleration = Number.isFinite(dynamic);
+  const hasSensorReading =
+    hasAcceleration ||
+    Number.isFinite(swRaw) ||
+    Number.isFinite(piezoValue) ||
+    Number.isFinite(piezoPeak) ||
+    Number.isFinite(piezoStatus) ||
+    (data[FIELDS.vibration] !== undefined && data[FIELDS.vibration] !== null);
 
-  if (!Number.isFinite(time)) {
-    time = Date.now();
-  } else if (time < 1e12) {
-    time *= 1000;
+  if (!hasSensorReading) {
+    showBanner("No recognized sensor readings found at /" + DB.live);
+    return;
   }
+
+  const sensorTime = sensorTimestamp(data[FIELDS.time]);
+  const time = sensorTime ?? Date.now();
 
   const reading = {
     time,
+    sensorTime,
 
     x,
     y,
     z,
 
     axes,
+    hasAcceleration,
+    hasChartValues:
+      Number.isFinite(piezoValue) || hasAcceleration,
     total,
     dynamic,
 
@@ -536,7 +733,7 @@ function processSensorData(data) {
   reading.severity = getSeverity(reading);
 
   if (calibrationSession) {
-    calibrationSession.values.push(dynamic);
+    if (Number.isFinite(dynamic)) calibrationSession.values.push(dynamic);
   }
 
   logEvent(reading);
@@ -557,6 +754,7 @@ function processSensorData(data) {
 
 function renderSensors() {
   const online =
+    !firebaseError &&
     latest &&
     Date.now() - lastUpdate <
       SETTINGS.offlineAfterSec * 1000;
@@ -586,23 +784,28 @@ function renderSensors() {
   }
 
   const word =
-    severity === "normal"
-      ? "SAFE"
+    firebaseError
+      ? "CONNECTION ERROR"
+      : severity === "normal"
+      ? "Monitoring"
       : severity === "warning"
-        ? "ALERT"
+        ? "Triggered"
         : severity === "critical"
-          ? "DANGER"
+          ? "Critical movement"
           : latest
             ? "DEVICE OFFLINE"
-            : "WAITING FOR DATA";
+            : "Waiting for data";
 
   if ($("#bandWord")) {
     $("#bandWord").textContent = word;
+    $("#bandWord").dataset.s = severity;
   }
 
   if ($("#bandText")) {
     $("#bandText").textContent =
-      severity === "normal"
+      firebaseError
+        ? "Firebase is not receiving sensor updates."
+        : severity === "normal"
         ? "No sensor trigger or significant movement detected."
         : severity === "warning"
           ? "One or more sensors detected vibration or movement."
@@ -653,13 +856,117 @@ function renderSensors() {
   if ($("#cTime")) {
     $("#cTime").textContent =
       latest
-        ? timeText(latest.time)
+        ? latest.sensorTime
+          ? timeText(latest.sensorTime)
+          : "Received · " + timeText(latest.time)
         : "—";
+  }
+
+  const connectionLabel = firebaseError
+    ? "Firebase error"
+    : !latest
+    ? "Waiting for device"
+    : online
+      ? "Online · streaming"
+      : "Offline · no recent readings";
+  if ($("#connectionStatus")) {
+    $("#connectionStatus").textContent = connectionLabel;
+    $("#connectionStatus").dataset.state = online ? "ok" : latest ? "bad" : "wait";
+  }
+  if ($("#sideDeviceStatus")) {
+    $("#sideDeviceStatus").dataset.state = online ? "ok" : latest || firebaseError ? "bad" : "wait";
+    $("#sideDeviceStatus").textContent = firebaseError
+      ? "Firebase error"
+      : online
+        ? "ESP32 connected"
+        : latest
+          ? "ESP32 offline"
+          : "Waiting for data";
+  }
+  if ($("#sideDeviceDetail")) {
+    $("#sideDeviceDetail").textContent = online
+      ? "Live data streaming"
+      : firebaseError
+        ? "Database connection unavailable"
+        : "No live readings";
+  }
+  const signalBars = document.querySelector(".signal-bars");
+  if (signalBars) signalBars.dataset.state = online ? "ok" : "wait";
+  if ($("#chartEmpty")) {
+    $("#chartEmptyTitle").textContent = firebaseError
+      ? "Connection error"
+      : !latest
+        ? "No data yet"
+        : !latest.sensorTime
+          ? "Timestamp unavailable"
+          : !latest.hasChartValues
+            ? "No plotted sensor values"
+          : "No readings in this range";
+    $("#chartEmptyDescription").textContent = firebaseError
+      ? "Firebase connection unavailable"
+      : !latest
+        ? "Waiting for sensor readings..."
+        : !latest.sensorTime
+          ? "The device data has no usable timestamp field."
+          : !latest.hasChartValues
+            ? "No Piezo or acceleration value is available for this graph."
+            : "Waiting for timestamped readings in the selected window.";
+    $("#chartEmpty").hidden =
+      Boolean(!firebaseError && online && visibleChartSamples > 0);
+    $("#chartEmpty").parentElement.classList.toggle(
+      "show-empty",
+      !$("#chartEmpty").hidden
+    );
+  }
+  if ($("#axisChartEmpty")) {
+    $("#axisChartEmpty").textContent = firebaseError
+      ? "Firebase connection unavailable"
+      : latest && !latest.axes
+        ? "MPU6050 axis readings are not available."
+        : "Waiting for MPU6050 axis readings...";
+    $("#axisChartEmpty").hidden =
+      Boolean(!firebaseError && online && visibleAxisSamples > 0);
+    $("#axisChartEmpty").parentElement.classList.toggle(
+      "show-empty",
+      !$("#axisChartEmpty").hidden
+    );
+  }
+  if ($("#dashboardEvent")) {
+    $("#dashboardEvent").textContent = history.length
+      ? timeText(history[0].startTime ?? history[0].time)
+      : "No recent events";
   }
 
   renderHealth(online);
 
-  if (!latest) return;
+  if (!latest) {
+    const state = firebaseError ? "bad" : "wait";
+    const badge = firebaseError ? "ERROR" : "WAITING";
+    setPill("#piezoBadge", state, badge);
+    setPill("#mpuBadge", state, badge);
+    setPill("#swBadge", state, badge);
+    $("#piezoStatus").textContent = firebaseError ? "Connection error" : "Waiting for data";
+    $("#swStatus").textContent = firebaseError ? "Connection error" : "Waiting for data";
+    $("#mpuDynamic").textContent = "—";
+    $("#mpuTotal").textContent = "—";
+    $("#piezoValue").textContent = "—";
+    $("#piezoPeak").textContent = "—";
+    $("#swValue").textContent = "—";
+    $("#axisX").textContent = "—";
+    $("#axisY").textContent = "—";
+    $("#axisZ").textContent = "—";
+    setDecision("Piezo", state, firebaseError ? "Connection error" : "Waiting");
+    setDecision("Mpu", state, firebaseError ? "Connection error" : "Waiting");
+    setDecision("Sw", state, firebaseError ? "Connection error" : "Waiting");
+    setOverall(
+      firebaseError ? "bad" : "wait",
+      firebaseError ? "Overall: Connection error" : "Overall: Waiting",
+      firebaseError
+        ? "Unable to receive sensor data from Firebase."
+        : "No sensor readings received yet."
+    );
+    return;
+  }
 
   const r = latest;
 
@@ -667,10 +974,12 @@ function renderSensors() {
     Number.isFinite(r.piezoValue) ||
     Number.isFinite(r.piezoPeak) ||
     Number.isFinite(r.piezoStatus);
+  const piezoStatusSeen = Number.isFinite(r.piezoStatus);
+  const mpuSeen = r.hasAcceleration;
 
   // PIEZO
   $("#piezoValue").textContent =
-    fmt(r.piezoValue, 0);
+    fmt(r.piezoValue);
 
   $("#piezoPeak").textContent =
     fmt(r.piezoPeak, 0);
@@ -684,14 +993,22 @@ function renderSensors() {
 
   setPill(
     "#piezoBadge",
-    !piezoSeen
-      ? ""
-      : r.piezoTriggered
+    !online
+      ? "bad"
+      : !piezoSeen
+        ? ""
+        : !piezoStatusSeen
+        ? ""
+        : r.piezoTriggered
         ? "warn"
         : "ok",
 
-    !piezoSeen
+    !online
+      ? "OFFLINE"
+      : !piezoSeen
       ? "NO DATA"
+      : !piezoStatusSeen
+      ? "NO STATUS"
       : r.piezoTriggered
         ? "TRIGGERED"
         : "NORMAL"
@@ -699,10 +1016,10 @@ function renderSensors() {
 
   // MPU6050
   $("#mpuDynamic").textContent =
-    fmt(r.dynamic) + " g";
+    mpuSeen ? fmt(r.dynamic) + " g" : "—";
 
   $("#mpuTotal").textContent =
-    fmt(r.total) + " g";
+    r.axes ? fmt(r.total) + " g" : "—";
 
   $("#axisX").textContent =
     r.axes ? fmt(r.x) + " g" : "—";
@@ -716,13 +1033,21 @@ function renderSensors() {
   setPill(
     "#mpuBadge",
 
-    r.dynamic >= settings.crit
+    !online
+      ? "bad"
+      : !mpuSeen
+      ? ""
+      : r.dynamic >= settings.crit
       ? "bad"
       : r.dynamic >= settings.warn
         ? "warn"
         : "ok",
 
-    r.dynamic >= settings.crit
+    !online
+      ? "OFFLINE"
+      : !mpuSeen
+      ? "NO DATA"
+      : r.dynamic >= settings.crit
       ? "HIGH"
       : r.dynamic >= settings.warn
         ? "MOVEMENT"
@@ -738,7 +1063,9 @@ function renderSensors() {
         : "LOW (0)";
 
   $("#swStatus").textContent =
-    r.sw === null
+    !online
+      ? "OFFLINE"
+      : r.sw === null
       ? "No sw420 field"
       : r.sw
         ? "Vibration detected"
@@ -752,13 +1079,17 @@ function renderSensors() {
   setPill(
     "#swBadge",
 
-    r.sw === null
+    !online
+      ? "bad"
+      : r.sw === null
       ? ""
       : r.sw
         ? "warn"
         : "ok",
 
-    r.sw === null
+    !online
+      ? "OFFLINE"
+      : r.sw === null
       ? "NO DATA"
       : r.sw
         ? "TRIGGERED"
@@ -783,7 +1114,9 @@ function renderSensors() {
 
   if ($("#mpuStatus")) {
     $("#mpuStatus").textContent =
-      r.axes
+      !mpuSeen
+        ? "No acceleration data"
+        : r.axes
         ? "X/Y/Z acceleration received"
         : "Acceleration received";
   }
@@ -808,29 +1141,43 @@ function renderSensors() {
   setDecision(
     "Piezo",
 
-    r.piezoTriggered
+    !online
+      ? "bad"
+      : r.piezoTriggered
       ? "warn"
-      : piezoSeen
+      : piezoStatusSeen
         ? "ok"
         : "",
 
-    r.piezoTriggered
+    !online
+      ? "Offline"
+      : r.piezoTriggered
       ? "Trigger"
-      : piezoSeen
+      : piezoStatusSeen
         ? "Normal"
-        : "No data"
+        : piezoSeen
+          ? "No status"
+          : "No data"
   );
 
   setDecision(
     "Mpu",
 
-    r.dynamic >= settings.crit
+    !online
+      ? "bad"
+      : !mpuSeen
+      ? ""
+      : r.dynamic >= settings.crit
       ? "bad"
       : r.dynamic >= settings.warn
         ? "warn"
         : "ok",
 
-    r.dynamic >= settings.crit
+    !online
+      ? "Offline"
+      : !mpuSeen
+      ? "No data"
+      : r.dynamic >= settings.crit
       ? "High movement"
       : r.dynamic >= settings.warn
         ? "Movement"
@@ -840,26 +1187,32 @@ function renderSensors() {
   setDecision(
     "Sw",
 
-    r.sw
+    !online
+      ? "bad"
+      : r.sw
       ? "warn"
       : r.sw === false
         ? "ok"
         : "",
 
-    r.sw
+    !online
+      ? "Offline"
+      : r.sw
       ? "Vibration"
       : r.sw === false
         ? "No trigger"
         : "No data"
   );
 
-  const overall = $("#overallDecision");
-
-  if (overall) {
-    overall.dataset.sev = severity;
-    overall.textContent =
-      "OVERALL: " + word;
-  }
+  const summary =
+    severity === "normal"
+      ? "No sensor activity detected."
+      : severity === "warning"
+        ? "Sensor activity detected. Review individual outputs."
+        : severity === "critical"
+          ? "High dynamic acceleration detected. Follow official safety guidance."
+          : "No current sensor data.";
+  setOverall(severity, "Overall: " + word, summary);
 
   if ($("#recent")) {
     $("#recent").textContent =
@@ -911,39 +1264,75 @@ function renderReadingDetails(readings = {}) {
 function filteredEvents() {
   const query = ($("#eventSearch")?.value || "").toLowerCase();
   const filter = $("#eventFilter")?.value || "";
+  const dateRange = Number($("#eventDateFilter")?.value || 0);
+  const cutoff = dateRange ? Date.now() - dateRange : 0;
+
   return history.filter(event =>
     (!filter || event.level === filter) &&
+    (!cutoff || (sensorTimestamp(event.startTime ?? event.time) ?? 0) >= cutoff) &&
     JSON.stringify(event).toLowerCase().includes(query)
   );
 }
 
 function renderHistory() {
   const rows = filteredEvents();
+  const count = $("#historyCount");
+  const exportButton = $("#exportEvents");
+
+  if (count) {
+    count.textContent =
+      `${rows.length} event${rows.length === 1 ? "" : "s"}`;
+  }
+  if (exportButton) exportButton.disabled = rows.length === 0;
 
   if ($("#allEvents")) {
     $("#allEvents").innerHTML = rows.length
-      ? rows.map(event => `
+      ? rows.map(event => {
+        const severity = event.level === "critical" ? "critical" : "warning";
+        return `
         <tr class="event-row">
-          <td>${escapeHtml(event.id)}</td>
+          <td>
+            <span class="history-event-type">
+              <i class="${severity}" aria-hidden="true"></i>
+              <span>Sensor threshold event<small>${escapeHtml(event.id)}</small></span>
+            </span>
+          </td>
           <td>${timeText(event.startTime ?? event.time)}</td>
           <td>${escapeHtml(event.location)}</td>
           <td>
-            <span class="pill ${event.level}">
-              ${escapeHtml(event.level)}
+            <span class="pill ${severity}">
+              ${escapeHtml(severity)}
             </span>
           </td>
-          <td>${escapeHtml(event.status)}</td>
-          <td><button class="btn event-detail-toggle" type="button" aria-expanded="false">View</button></td>
+          <td><span class="history-response">${escapeHtml(event.status)}</span></td>
+          <td><button class="btn event-detail-toggle" type="button" aria-expanded="false">View details</button></td>
         </tr>
         <tr class="event-detail-row" hidden><td colspan="6"><div class="event-detail">
           <div class="event-detail-meta"><span>Started <b>${timeText(event.startTime ?? event.time)}</b></span><span>${event.interrupted ? "Last reading" : "End status"} <b>${event.ended ? timeText(event.endTime) : Number.isFinite(Number(event.durationMs)) ? "Ongoing" : "Not recorded"}</b></span><span>Duration <b>${eventDuration(event)}${event.interrupted ? " (approx.)" : ""}</b></span><span>Peak dynamic <b>${Number.isFinite(event.peakDynamicG) ? fmt(event.peakDynamicG) + " g" : "Not available"}</b></span></div>
           <h4>Readings at start</h4><dl>${renderReadingDetails(event.readings)}</dl>
           ${event.latestReadings && event.ended ? `<h4>Readings at end</h4><dl>${renderReadingDetails(event.latestReadings)}</dl>` : ""}
         </div></td></tr>
-      `).join("")
+      `;
+      }).join("")
       : `
         <tr>
-          <td colspan="6">No recorded events yet.</td>
+          <td colspan="6" class="history-empty-cell">
+            <div class="history-empty-state">
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <ellipse cx="20" cy="8" rx="14" ry="5"/>
+                <path d="M6 8v22c0 3 6 5 14 5 2 0 4-.1 6-.4M34 8v11M6 19c0 3 6 5 14 5 2 0 4-.1 6-.4M6 30c0 3 6 5 14 5"/>
+                <circle cx="36" cy="34" r="9"/>
+                <path d="M36 29v5l3 2"/>
+              </svg>
+              <b>${history.length ? "No matching events" : "No event records yet"}</b>
+              <small>${history.length
+                ? "Try changing the search term, date range, or severity."
+                : "Warning and critical sensor events will appear here when recorded."}</small>
+              ${history.length
+                ? '<button class="btn" id="clearEventFilters" type="button">Clear filters</button>'
+                : '<a class="btn" href="#dashboard">View dashboard</a>'}
+            </div>
+          </td>
         </tr>
       `;
   }
@@ -982,35 +1371,38 @@ function renderHistory() {
 function renderContacts() {
   if (!$("#contactList")) return;
 
-  $("#contactList").innerHTML = contacts.length
-    ? contacts.map((contact, index) => `
-      <div class="contact">
-        <div class="avatar">
-          ${escapeHtml((contact.name || "?")[0])}
+  const savedContactsHeading = $("#savedContactsHeading");
+  if (savedContactsHeading) {
+    savedContactsHeading.hidden = contacts.length === 0;
+  }
+
+  $("#contactList").innerHTML = contacts.map((contact, index) => {
+    const rawName = String(contact.name || "Emergency contact");
+    const name = escapeHtml(rawName);
+    const initial = escapeHtml(rawName.trim()[0] || "?");
+    const details = [contact.phone, contact.email]
+      .filter(Boolean)
+      .map(escapeHtml)
+      .join(" · ");
+    const organization = [contact.role, contact.org]
+      .filter(Boolean)
+      .map(escapeHtml)
+      .join(" · ");
+
+    return `
+      <article class="saved-contact-card">
+        <span class="saved-contact-avatar" aria-hidden="true">${initial}</span>
+        <div class="saved-contact-info">
+          <b>${name}</b>
+          <small>${organization || "Personal emergency contact"}</small>
+          <small>${details}</small>
         </div>
-
-        <p>
-          <b>${escapeHtml(contact.name)}</b>
-          <small>
-            ${escapeHtml(contact.role)} ·
-            ${escapeHtml(contact.org)}
-          </small>
-          <small>
-            ${escapeHtml(contact.phone)} ·
-            ${escapeHtml(contact.email)}
-          </small>
-        </p>
-
-        <button class="btn" data-delete="${index}">
+        <button class="btn" data-delete="${index}" type="button" aria-label="Remove ${name}">
           Remove
         </button>
-      </div>
-    `).join("")
-    : `
-      <div class="empty">
-        No emergency contacts registered.
-      </div>
+      </article>
     `;
+  }).join("");
 
   document.querySelectorAll("[data-delete]").forEach(button => {
     button.onclick = () => {
@@ -1025,6 +1417,18 @@ function renderContacts() {
         toast("Contact removed");
       }
     };
+  });
+}
+
+function renderResponseContacts() {
+  document.querySelectorAll("[data-response-contact]").forEach(card => {
+    const details = responseContacts[card.dataset.responseContact];
+    const caption = [details?.person, details?.phone, details?.email]
+      .filter(Boolean)
+      .join(" · ");
+
+    card.querySelector("small").textContent =
+      caption || "Contact details not yet added";
   });
 }
 
@@ -1128,6 +1532,7 @@ function parseCoord(value) {
 }
 
 const USGS_PHILIPPINES_URL = "https://earthquake.usgs.gov/fdsnws/event/1/query";
+const USGS_LOOKBACK_DAYS = 30;
 const PHILIPPINES_BOUNDS = {
   minlatitude: 4,
   maxlatitude: 22,
@@ -1139,7 +1544,7 @@ function philippinesEarthquakeUrl() {
   const url = new URL(USGS_PHILIPPINES_URL);
   url.search = new URLSearchParams({
     format: "geojson",
-    starttime: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+    starttime: new Date(Date.now() - USGS_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString(),
     eventtype: "earthquake",
     orderby: "time",
     limit: "2000",
@@ -1194,10 +1599,13 @@ function showUsgsFetchError(message) {
   if ($("#bmkgPreview")) {
     $("#bmkgPreview").textContent = "Philippines earthquake data temporarily unavailable.";
   }
+  ["previewMagnitude", "previewLocation", "previewDepth", "previewDate"].forEach(id => {
+    if ($("#" + id)) $("#" + id).textContent = "—";
+  });
 }
 
 function showNoPhilippinesEarthquakes() {
-  const message = "No earthquakes were reported in the Philippines region during the past 24 hours.";
+  const message = `No earthquakes were reported in the Philippines region during the past ${USGS_LOOKBACK_DAYS} days.`;
   if ($("#bmkgMagnitude")) $("#bmkgMagnitude").textContent = "No events";
   if ($("#bmkgRegion")) $("#bmkgRegion").textContent = message;
   if ($("#bmkgTime")) $("#bmkgTime").textContent = "";
@@ -1205,7 +1613,10 @@ function showNoPhilippinesEarthquakes() {
   if ($("#bmkgCoords")) $("#bmkgCoords").textContent = "—";
   if ($("#bmkgDistance")) $("#bmkgDistance").textContent = "—";
   if ($("#bmkgPreview")) $("#bmkgPreview").textContent = message;
-  if ($("#usgsSummary")) $("#usgsSummary").textContent = "0 reported events in the Philippines region in the past 24 hours · USGS catalog";
+  ["previewMagnitude", "previewLocation", "previewDepth", "previewDate"].forEach(id => {
+    if ($("#" + id)) $("#" + id).textContent = "—";
+  });
+  if ($("#usgsSummary")) $("#usgsSummary").textContent = `0 reported events in the Philippines region in the past ${USGS_LOOKBACK_DAYS} days · USGS catalog`;
   if ($("#usgsList")) $("#usgsList").innerHTML = `<div class="empty">${message}</div>`;
 }
 
@@ -1267,14 +1678,22 @@ async function fetchUsgs(force = false) {
         ? `Latest Philippines-region event: M${latestEvent.magnitude.toFixed(1)} · ${latestEvent.region}`
         : "Latest Philippines-region event unavailable";
     }
+    if ($("#previewMagnitude")) {
+      $("#previewMagnitude").textContent = Number.isFinite(latestEvent.magnitude)
+        ? "M " + latestEvent.magnitude.toFixed(1)
+        : "—";
+    }
+    if ($("#previewLocation")) $("#previewLocation").textContent = latestEvent.region;
+    if ($("#previewDepth")) $("#previewDepth").textContent = latestEvent.depth;
+    if ($("#previewDate")) $("#previewDate").textContent = formatUsgsTime(latestEvent.time);
 
     if ($("#usgsSummary")) {
       $("#usgsSummary").textContent =
-        `${payload.metadata?.count ?? earthquakes.length} events in the Philippines region in the past 24 hours · USGS catalog`;
+        `${earthquakes.length} events in the Philippines region in the past ${USGS_LOOKBACK_DAYS} days · newest first · USGS catalog`;
     }
 
     if ($("#usgsList")) {
-      $("#usgsList").innerHTML = earthquakes.slice(0, 15).map(quake => {
+      $("#usgsList").innerHTML = earthquakes.map(quake => {
         const title = escapeHtml(quake.region);
         const location = quake.url
           ? `<a href="${escapeHtml(quake.url)}" target="_blank" rel="noopener">${title}</a>`
@@ -1325,6 +1744,41 @@ async function connectFirebase() {
   const accountButton = $("#accountButton");
   const loginDialog = $("#loginDialog");
   const loginForm = $("#loginForm");
+  const sensorRef = databaseModule.ref(database, DB.live);
+  let stopSensorListener = null;
+
+  function attachSensorListener() {
+    if (stopSensorListener) stopSensorListener();
+
+    firebaseError = false;
+    renderSensors();
+    stopSensorListener = databaseModule.onValue(
+      sensorRef,
+      snapshot => {
+        firebaseError = false;
+        const data = snapshot.val();
+
+        if (!data || typeof data !== "object") {
+          showBanner("");
+          renderSensors();
+          return;
+        }
+
+        showBanner("");
+        processSensorData(data);
+      },
+      error => {
+        firebaseError = true;
+        renderSensors();
+        showBanner("Firebase error: " + error.message);
+        if ($("#connectionStatus")) {
+          $("#connectionStatus").textContent = "Firebase error";
+          $("#connectionStatus").dataset.state = "bad";
+        }
+        if ($("#chartState")) $("#chartState").textContent = "Connection error";
+      }
+    );
+  }
 
   try {
     const authModule = await import(
@@ -1378,40 +1832,20 @@ async function connectFirebase() {
         user ? "Sign out" : "Sign in";
       accountButton.title =
         user?.email || "Optional sign in";
+
+      // Database rules may require authentication. Reopen the live listener
+      // whenever Firebase confirms an auth change instead of waiting for reload.
+      attachSensorListener();
     });
   } catch (error) {
     console.warn("Optional Firebase authentication unavailable:", error);
     accountButton.onclick = () => {
       toast("Sign-in is temporarily unavailable");
     };
+
+    // Keep public database reads working when Firebase Auth is unavailable.
+    attachSensorListener();
   }
-
-  const sensorRef =
-    databaseModule.ref(database, DB.live);
-
-  databaseModule.onValue(
-    sensorRef,
-
-    snapshot => {
-      const data = snapshot.val();
-
-      if (!data || typeof data !== "object") {
-        showBanner(
-          "Waiting for sensor data at /" + DB.live
-        );
-        return;
-      }
-
-      showBanner("");
-      processSensorData(data);
-    },
-
-    error => {
-      showBanner(
-        "Firebase error: " + error.message
-      );
-    }
-  );
 }
 
 /* =========================================
@@ -1431,6 +1865,7 @@ function toggleTheme() {
   );
 
   initCharts();
+  renderCharts();
 }
 
 $("#themeToggle").onclick = toggleTheme;
@@ -1442,11 +1877,45 @@ $("#themeToggle").onclick = toggleTheme;
 $("#pause").onclick = () => {
   paused = !paused;
 
-  $("#pause").textContent =
-    paused
-      ? "Resume chart"
-      : "Pause chart";
+  const pauseButton = $("#pause");
+  const label = paused ? "Resume chart" : "Pause chart";
+  pauseButton.querySelector("span").textContent = label;
+  pauseButton.setAttribute("aria-label", label);
+  pauseButton.setAttribute("aria-pressed", String(paused));
+  pauseButton.querySelector("svg path").setAttribute(
+    "d",
+    paused ? "M8 5l11 7-11 7Z" : "M8 5v14m8-14v14"
+  );
 };
+
+document.querySelectorAll("[data-window-hours]").forEach(button => {
+  button.addEventListener("click", () => {
+    chartWindowHours = Number(button.dataset.windowHours);
+    document.querySelectorAll("[data-window-hours]").forEach(option => {
+      const selected = option === button;
+      option.classList.toggle("on", selected);
+      option.setAttribute("aria-pressed", String(selected));
+    });
+    renderCharts();
+    renderSensors();
+  });
+});
+
+$("#chartFullscreen").addEventListener("click", async () => {
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else {
+      await $(".chart-card").requestFullscreen();
+    }
+  } catch (error) {
+    toast("Could not change chart display: " + error.message);
+  }
+});
+
+document.addEventListener("fullscreenchange", () => {
+  motionChart?.resize();
+});
 
 /* =========================================
    HISTORY CONTROLS
@@ -1454,6 +1923,7 @@ $("#pause").onclick = () => {
 
 $("#eventSearch").oninput = renderHistory;
 $("#eventFilter").onchange = renderHistory;
+$("#eventDateFilter").onchange = renderHistory;
 
 function csvCell(value) {
   let text = String(value ?? "");
@@ -1497,6 +1967,15 @@ $("#exportEvents").onclick = () => {
 };
 
 $("#allEvents").addEventListener("click", event => {
+  const clearFilters = event.target.closest("#clearEventFilters");
+  if (clearFilters) {
+    $("#eventSearch").value = "";
+    $("#eventDateFilter").value = "";
+    $("#eventFilter").value = "";
+    renderHistory();
+    return;
+  }
+
   const button = event.target.closest(".event-detail-toggle");
   if (!button) return;
   const row = button.closest("tr");
@@ -1532,9 +2011,19 @@ $("#usgsRefresh").onclick = () => {
    CONTACT FORM
 ========================================= */
 
+const closeContactDialog = () => {
+  $("#contactDialog").close();
+  $("#contactForm").reset();
+};
+
 $("#addContact").onclick = () => {
+  $("#contactForm").reset();
+  $("#contactDialogTitle").textContent = "Add emergency contact";
   $("#contactDialog").showModal();
 };
+
+$("#closeContactDialog").onclick = closeContactDialog;
+$("#cancelContact").onclick = closeContactDialog;
 
 $("#contactForm").onsubmit = event => {
   event.preventDefault();
@@ -1556,6 +2045,53 @@ $("#contactForm").onsubmit = event => {
   renderContacts();
 
   toast("Contact saved");
+};
+
+document.querySelectorAll("[data-response-contact]").forEach(card => {
+  card.onclick = () => {
+    editingResponseContactId = card.dataset.responseContact;
+    const details = responseContacts[editingResponseContactId] || {};
+    const label = card.querySelector("b").textContent;
+
+    $("#responseContactDialogTitle").textContent = `Edit ${label} contact`;
+    $("#responseContactPerson").value = details.person || "";
+    $("#responseContactPhone").value = details.phone || "";
+    $("#responseContactEmail").value = details.email || "";
+    $("#responseContactDialog").showModal();
+  };
+});
+
+const closeResponseContactDialog = () => {
+  $("#responseContactDialog").close();
+  editingResponseContactId = null;
+};
+
+$("#closeResponseContactDialog").onclick = closeResponseContactDialog;
+$("#cancelResponseContact").onclick = closeResponseContactDialog;
+
+$("#responseContactForm").onsubmit = event => {
+  event.preventDefault();
+
+  const person = $("#responseContactPerson").value.trim();
+  const phone = $("#responseContactPhone").value.trim();
+  const email = $("#responseContactEmail").value.trim();
+
+  if (!editingResponseContactId) {
+    toast("Select a local response contact first");
+    return;
+  }
+
+  if (!phone && !email) {
+    toast("Add a phone number or email address before saving");
+    return;
+  }
+
+  responseContacts[editingResponseContactId] = { person, phone, email };
+  save("seismonex.responseContacts", responseContacts);
+
+  closeResponseContactDialog();
+  renderResponseContacts();
+  toast("Contact details saved");
 };
 
 /* =========================================
@@ -1733,6 +2269,7 @@ navigate();
 renderSensors();
 renderHistory();
 renderContacts();
+renderResponseContacts();
 
 /* =========================================
    CLOCK
@@ -1749,6 +2286,7 @@ function updateClock() {
         second: "2-digit"
       });
   }
+  updateEmptyTimeAxis();
 }
 
 updateClock();
@@ -1776,6 +2314,7 @@ setInterval(() => {
 ========================================= */
 
 connectFirebase().catch(error => {
+  firebaseError = true;
   console.error(
     "Firebase initialization error:",
     error
@@ -1783,4 +2322,9 @@ connectFirebase().catch(error => {
   showBanner(
     "Could not initialize Firebase. Check your connection and configuration."
   );
+  if ($("#connectionStatus")) {
+    $("#connectionStatus").textContent = "Firebase connection error";
+    $("#connectionStatus").dataset.state = "bad";
+  }
+  if ($("#chartState")) $("#chartState").textContent = "Connection error";
 });

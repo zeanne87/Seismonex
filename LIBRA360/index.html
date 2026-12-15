@@ -15,55 +15,373 @@ catch(e){}</script>
 <body>
 <div id="app" class="shell">
 <aside class="side">
-<div class="brand"><span class="brand-mark">∿</span><span>SEISMONEX<small>IoT EARTHQUAKE MONITOR</small></span></div>
+<div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 28 28"><path d="M3 15h4l2-6 4 11 4-13 3 8h5"/></svg></span><span>SEISMONEX<small>IoT EARTHQUAKE MONITOR</small></span></div>
 <nav>
-<a href="#dashboard"><i>▦</i><span>Dashboard</span></a><a href="#live"><i>⌁</i><span>Sensor data</span></a><a href="#bmkg"><i>◎</i><span>Philippines earthquakes</span></a><a href="#alerts"><i>♧</i><span>Safety guide</span><b id="alertBadge" hidden>0</b></a><a href="#history"><i>◷</i><span>Event history</span></a><a href="#contacts"><i>♙</i><span>Emergency contacts</span></a><a href="#settings"><i>⚙</i><span>Settings</span></a>
+<a href="#dashboard"><i aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></i><span>Dashboard</span></a><a href="#live"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 13h4l2-5 4 10 4-12 2 7h4"/></svg></i><span>Sensor data</span></a><a href="#bmkg"><i aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg></i><span>Philippines earthquakes</span></a><a href="#alerts"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-3 8-8 10-5-2-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-5"/></svg></i><span>Safety guide</span><b id="alertBadge" hidden>0</b></a><a href="#history"><i aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-8 3v4l3 2"/></svg></i><span>Event history</span></a><a href="#contacts"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h3l2 5-2 2a14 14 0 0 0 4 4l2-2 5 2v3c0 1-1 2-2 2C10 19 5 14 5 5c0-1 1-2 2-2Z"/></svg></i><span>Emergency contacts</span></a><a href="#settings"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m10 3-.5 2.2a7 7 0 0 0-1.6.9L5.8 5.3 4 8.4l1.5 1.7a7 7 0 0 0 0 1.8L4 13.6l1.8 3.1 2.1-.8a7 7 0 0 0 1.6.9L10 19h4l.5-2.2a7 7 0 0 0 1.6-.9l2.1.8 1.8-3.1-1.5-1.7a7 7 0 0 0 0-1.8L20 8.4l-1.8-3.1-2.1.8a7 7 0 0 0-1.6-.9L14 3h-4Z"/><circle cx="12" cy="11" r="3"/></svg></i><span>Settings</span></a>
 </nav>
-<div class="side-bottom"><div class="connection"><span class="dot" id="connectionDot"></span><div><b id="connectionStatus">Waiting for device</b><small>ESP32 connection</small></div></div><div class="powered">◈ <span>Connected with Firebase</span></div></div>
-</aside>
+<div class="side-bottom"><div class="connection"><span class="dot" id="connectionDot"></span><div><b id="sideDeviceStatus">Waiting for data</b><small id="sideDeviceDetail">ESP32 - no live readings</small></div><span class="signal-bars" aria-hidden="true"><i></i><i></i><i></i></span></div><div class="powered"><span class="firebase-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 9a13 13 0 0 1 18 0M6.5 12.5a8 8 0 0 1 11 0M10 16a3 3 0 0 1 4 0"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/></svg></span><span>Firebase Realtime Database</span></div></div></aside>
 <div class="main">
-<header class="top"><div><h1 id="title">Dashboard</h1><p id="sub" class="muted">Live sensor readings and earthquake reports</p></div><div class="actions"><div class="time-chip"><span>◷</span><span id="clock">—</span></div><button id="themeToggle" class="circle-btn" title="Toggle theme">☼</button><button id="accountButton" class="btn" type="button">Sign in</button></div></header>
+<header class="top"><div><h1 id="title">Dashboard</h1><p id="sub" class="muted">Live sensor readings and earthquake reports</p></div><div class="actions"><div class="time-chip"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="clock">—</span></div><button id="themeToggle" class="circle-btn" title="Toggle theme" aria-label="Toggle theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><button id="accountButton" class="btn" type="button"><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/></svg>Sign in</button></div></header>
 <div id="banner" class="banner" hidden></div>
-<section id="dashboard" class="page">
-<div class="hero" id="band" data-sev="wait"><div class="shield">✓</div><div><span class="eyebrow">SEISMONEX SENSOR ASSESSMENT</span><h2 id="bandWord">WAITING FOR DATA</h2><p id="bandText">The system has not received sensor information yet.</p></div><div class="hero-wave">∿ ∿ ∿</div></div>
-<div class="status-grid">
-<article class="status-card"><i>◉</i><span>ESP32 status</span><b id="cEsp" data-s="wait">Waiting</b></article>
-<article class="status-card"><i>⌁</i><span>Sensor node</span><b id="cMpu" data-s="wait">Waiting</b></article>
-<article class="status-card"><i>⌖</i><span>Installation</span><b id="cLocation" class="plain">Not configured</b></article>
-<article class="status-card"><i>◷</i><span>Last sensor update</span><b id="cTime" class="plain">—</b></article>
+<section id="dashboard" class="page dashboard-page">
+<div class="status-grid dashboard-status">
+<article class="status-card system-status"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12h4l2-5 4 10 4-13 3 8h3"/></svg></i><span>System status</span><b id="bandWord" data-s="wait">Waiting for data</b><small id="bandText">No sensor readings received yet.</small><span class="visually-hidden" id="cEsp">Waiting</span></article>
+<article class="status-card"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 9a13 13 0 0 1 18 0M6.5 12.5a8 8 0 0 1 11 0M10 16a3 3 0 0 1 4 0"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/></svg></i><span>ESP32 connection</span><b id="connectionStatus">Waiting for device</b><small id="cTime">No reading yet</small><span class="visually-hidden" id="cMpu">Waiting</span><span class="visually-hidden" id="cLocation">Not configured</span></article>
+<article class="status-card event-status"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-3 8-8 10-5-2-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-5"/></svg></i><span>Last event</span><b id="dashboardEvent">No recent events</b><small>Local sensor assessment</small><svg class="status-clock" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></article>
 </div>
-<div class="sensor-cards">
-<article class="sensor-card piezo"><div class="sensor-head"><span class="sensor-icon">∿</span><div><b>Piezoelectric</b><small>Vibration signal · raw reading</small></div><span class="sensor-pill" id="piezoBadge">WAITING</span></div><div class="sensor-value"><strong id="piezoValue">—</strong><span>Value</span></div><div class="sensor-meta"><span>Peak <b id="piezoPeak">—</b></span><span>Status <b id="piezoStatus">Waiting</b></span></div></article>
-<article class="sensor-card mpu"><div class="sensor-head"><span class="sensor-icon">✣</span><div><b>MPU6050</b><small>3-axis accelerometer · movement</small></div><span class="sensor-pill" id="mpuBadge">WAITING</span></div><div class="sensor-value"><strong id="mpuDynamic">—</strong><span>Dynamic acceleration</span></div><div class="sensor-meta"><span>Resultant <b id="mpuTotal">—</b></span><span>Unit <b>g</b></span></div><div class="axis-mini"><span>X <b id="axisX">—</b></span><span>Y <b id="axisY">—</b></span><span>Z <b id="axisZ">—</b></span></div></article>
-<article class="sensor-card sw"><div class="sensor-head"><span class="sensor-icon">◉</span><div><b>SW-420</b><small>Digital vibration switch</small></div><span class="sensor-pill" id="swBadge">WAITING</span></div><div class="sensor-value"><strong id="swValue">—</strong><span>Digital output</span></div><div class="sensor-meta"><span>Detection <b id="swStatus">Waiting</b></span><span>Logic <b id="swLogic">—</b></span></div></article>
+<div class="dash-grid dashboard-main-grid">
+<article class="card chart-card"><div class="card-head"><div><h3 class="section-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V11h4v8zm7 0V6h4v13zm7 0V3h4v16z"/></svg>Vibration &amp; Acceleration</h3><p class="muted small">Timestamped readings · recent samples</p></div><div class="chart-controls" role="group" aria-label="Chart time range"><button class="chart-period on" type="button" data-window-hours="1" aria-pressed="true">1h</button><button class="chart-period" type="button" data-window-hours="6" aria-pressed="false">6h</button><button class="chart-period" type="button" data-window-hours="12" aria-pressed="false">12h</button><button class="chart-period" type="button" data-window-hours="24" aria-pressed="false">24h</button><button id="chartFullscreen" class="chart-fullscreen" type="button" aria-label="Toggle chart fullscreen" title="Toggle chart fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5m0 8v5h-5M8 21H3v-5"/></svg></button></div></div><div class="chart"><canvas id="chartMotion" aria-label="Piezo raw value and dynamic acceleration over time"></canvas><div class="chart-empty" id="chartEmpty"><div class="empty-y-axis" aria-hidden="true"><span>1.0</span><span>0.9</span><span>0.8</span><span>0.7</span><span>0.6</span><span>0.5</span><span>0.4</span><span>0.3</span><span>0.2</span><span>0.1</span><span>0</span></div><div class="empty-plot"><div class="empty-grid" aria-hidden="true"></div><div class="chart-empty-content"><b id="chartEmptyTitle">No data yet</b><small id="chartEmptyDescription">Waiting for sensor readings...</small></div></div><span class="empty-x-label">Device timestamp · labels appear with readings</span></div></div><div class="chart-legend"><span><i class="lg-piezo"></i>Piezo raw value</span><span><i class="lg-mpu"></i>Dynamic acceleration (g)</span></div></article>
+<article class="card decision-card"><div class="card-head"><div><h3 class="section-title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>Sensor decision</h3><p class="muted small">Inputs evaluated using device readings</p></div></div><div class="decision-list"><div><span class="decision-dot" id="decisionPiezoDot"></span><span>Piezo signal</span><b id="decisionPiezo">Waiting</b></div><div><span class="decision-dot" id="decisionMpuDot"></span><span>MPU6050 movement</span><b id="decisionMpu">Waiting</b></div><div><span class="decision-dot" id="decisionSwDot"></span><span>SW-420 trigger</span><b id="decisionSw">Waiting</b></div></div><div class="overall" id="overallDecision"><span id="overallTitle">Overall: Waiting</span><small id="overallSummary">No sensor readings received yet.</small></div><p class="muted small disclaimer">Prototype sensor assessment only. Not an official earthquake magnitude or certified early-warning result.</p></article>
 </div>
-<div class="dash-grid">
-<article class="card"><div class="card-head"><div><h3>Vibration & acceleration</h3><p class="muted small">Live sensor trends · recent samples</p></div><span class="live-tag"><i></i> LIVE</span></div><div class="chart"><canvas id="chartMotion"></canvas></div><div class="chart-legend"><span><i class="lg-piezo"></i>Piezo raw</span><span><i class="lg-mpu"></i>Dynamic acceleration (g)</span></div></article>
-<article class="card"><div class="card-head"><div><h3>Sensor decision</h3><p class="muted small">Each input is evaluated independently</p></div></div><div class="decision-list"><div><span class="decision-dot" id="decisionPiezoDot"></span><span>Piezo signal</span><b id="decisionPiezo">Waiting</b></div><div><span class="decision-dot" id="decisionMpuDot"></span><span>MPU6050 movement</span><b id="decisionMpu">Waiting</b></div><div><span class="decision-dot" id="decisionSwDot"></span><span>SW-420 trigger</span><b id="decisionSw">Waiting</b></div></div><div class="overall" id="overallDecision">OVERALL: WAITING</div><p class="muted small disclaimer">Prototype sensor assessment only. Not an official earthquake magnitude or certified early-warning result.</p></article>
+<div class="sensor-cards dashboard-sensors">
+<article class="sensor-card piezo"><div class="sensor-head"><span class="sensor-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 13h4l2-5 4 10 4-12 3 7h3"/></svg></span><div><b>Piezoelectric</b><small>Vibration signal · raw reading</small></div><span class="sensor-pill" id="piezoBadge">WAITING</span></div><div class="sensor-value"><strong id="piezoValue">—</strong><span>Raw value</span></div><div class="sensor-meta"><span>Peak <b id="piezoPeak">—</b></span><span>Status <b id="piezoStatus">Waiting for data</b></span></div></article>
+<article class="sensor-card mpu"><div class="sensor-head"><span class="sensor-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M8 7l4-4 4 4M8 17l4 4 4-4M7 8l-4 4 4 4m10-8 4 4-4 4"/></svg></span><div><b>MPU6050</b><small>3-axis accelerometer · movement</small></div><span class="sensor-pill" id="mpuBadge">WAITING</span></div><div class="sensor-value"><strong id="mpuDynamic">—</strong><span>Movement</span></div><div class="sensor-meta"><span>Resultant <b id="mpuTotal">—</b></span><span>Unit <b>g</b></span><span class="axis-mini"><span>X <b id="axisX">—</b></span><span>Y <b id="axisY">—</b></span><span>Z <b id="axisZ">—</b></span></span></div></article>
+<article class="sensor-card sw"><div class="sensor-head"><span class="sensor-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2"/></svg></span><div><b>SW-420</b><small>Digital vibration switch</small></div><span class="sensor-pill" id="swBadge">WAITING</span></div><div class="sensor-value"><strong id="swValue">—</strong><span>Digital output</span></div><div class="sensor-meta"><span>Detection <b id="swStatus">Waiting for data</b></span><span>Logic <b id="swLogic">—</b></span></div></article>
 </div>
-<div class="bmkg-preview card"><div class="bmkg-logo">PH</div><div class="bmkg-preview-text"><b>Philippines Earthquake Update</b><p class="muted small" id="bmkgPreview">Loading recent earthquakes in and around the Philippines…</p></div><a class="btn" href="#bmkg">View updates →</a></div>
+<div class="bmkg-preview card"><div class="bmkg-logo" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg></div><div class="bmkg-preview-text"><b>Philippines Earthquake Update</b><p class="muted small" id="bmkgPreview">Latest Philippines-region event</p></div><div class="bmkg-preview-metrics"><span><b id="previewMagnitude">—</b><small><svg class="metric-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 16V8l4 5 4-5v8"/></svg>Magnitude</small></span><span><b id="previewLocation">—</b><small><svg class="metric-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2"/></svg>Location</small></span><span><b id="previewDepth">—</b><small><svg class="metric-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4-9 4-9-4Zm0 5 9 4 9-4m-18 5 9 4 9-4"/></svg>Depth</small></span><span><b id="previewDate">—</b><small><svg class="metric-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></svg>Date &amp; Time</small></span></div><a class="btn" href="#bmkg">View updates &#8594;</a></div>
 </section>
-<section id="live" class="page" hidden>
-<div class="page-intro"><h2>Sensor data</h2><p class="muted">Raw sensor outputs and calculated movement values from /earthquake.</p></div>
-<div class="card"><div class="card-head"><div><h3>MPU6050 acceleration axes</h3><p class="muted small">X/Y/Z are acceleration components—not earthquake magnitude.</p></div><button id="pause" class="btn">Pause chart</button></div><div class="chart large"><canvas id="chartAxes"></canvas></div></div>
-<div class="reading-grid"><article class="card reading"><span>Dynamic acceleration</span><b id="rAcc">Waiting</b><small>Change from gravity magnitude</small></article><article class="card reading"><span>Vibration level</span><b id="rLvl">Waiting</b><small>Firebase vibrationLevel field</small></article><article class="card reading"><span>Resultant acceleration</span><b id="rTotal">Waiting</b><small>Vector magnitude of X/Y/Z</small></article></div>
-<div class="sensor-grid"><article class="card"><h3>Piezoelectric sensor</h3><b id="piezoLive">Waiting for data</b><p class="muted small">Displays piezoValue, piezoPeak, and piezoStatus from Firebase.</p></article><article class="card"><h3>MPU6050</h3><b id="mpuStatus">Waiting for data</b><p class="muted small">Displays acceleration and X/Y/Z movement.</p></article><article class="card"><h3>SW-420</h3><b id="swLive">Waiting for data</b><p class="muted small">Displays the digital vibration trigger state.</p></article></div>
+<section id="live" class="page sensor-data-page" hidden>
+  <div class="sensor-data-note">
+    <span class="sensor-data-note-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 4-15 3 9h2"/><circle cx="19" cy="12" r="2"/></svg>
+    </span>
+    <div>
+      <b>Live device telemetry</b>
+      <p>Values are received from the ESP32 through Firebase. Charts remain empty until valid sensor readings arrive.</p>
+    </div>
+    <span class="sensor-data-source">Firebase source</span>
+  </div>
+
+  <article class="card sensor-axis-panel">
+    <div class="card-head sensor-axis-header">
+      <div class="sensor-panel-heading">
+        <span class="sensor-panel-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><path d="m8 7 4-4 4 4M8 17l4 4 4-4M7 8l-4 4 4 4m10-8 4 4-4 4"/></svg>
+        </span>
+        <div>
+          <span class="sensor-panel-kicker">MPU6050 · ACCELEROMETER</span>
+          <h3>Acceleration by axis</h3>
+          <p class="muted small">Timestamped X, Y, and Z readings · acceleration components, not earthquake magnitude.</p>
+        </div>
+      </div>
+      <div class="sensor-axis-controls">
+        <div class="sensor-axis-legend" aria-label="Chart series">
+          <span class="axis-x"><i></i>X axis</span>
+          <span class="axis-y"><i></i>Y axis</span>
+          <span class="axis-z"><i></i>Z axis</span>
+        </div>
+        <button id="pause" class="btn sensor-pause-button" type="button" aria-pressed="false" aria-label="Pause chart">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14m8-14v14"/></svg>
+          <span>Pause chart</span>
+        </button>
+      </div>
+    </div>
+    <div class="chart large sensor-axis-chart">
+      <canvas id="chartAxes" aria-label="Timestamped MPU6050 acceleration readings on the X, Y, and Z axes"></canvas>
+      <div class="chart-state-overlay" id="axisChartEmpty">Waiting for MPU6050 axis readings...</div>
+    </div>
+  </article>
+
+  <div class="reading-grid sensor-metrics-grid">
+    <article class="card reading sensor-metric-card">
+      <div class="sensor-metric-heading">
+        <span class="sensor-metric-icon dynamic-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 4-15 3 9h2"/></svg>
+        </span>
+        <span>Dynamic acceleration</span>
+      </div>
+      <b id="rAcc">Waiting</b>
+      <small>Change from gravity magnitude</small>
+    </article>
+    <article class="card reading sensor-metric-card">
+      <div class="sensor-metric-heading">
+        <span class="sensor-metric-icon vibration-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 8v8m4-12v16m8-16v16m4-12v8M12 3v18"/></svg>
+        </span>
+        <span>Vibration level</span>
+      </div>
+      <b id="rLvl">Waiting</b>
+      <small>Firebase vibrationLevel field</small>
+    </article>
+    <article class="card reading sensor-metric-card">
+      <div class="sensor-metric-heading">
+        <span class="sensor-metric-icon resultant-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l4 2"/></svg>
+        </span>
+        <span>Resultant acceleration</span>
+      </div>
+      <b id="rTotal">Waiting</b>
+      <small>Vector magnitude of X, Y, and Z</small>
+    </article>
+  </div>
+
+  <div class="sensor-grid sensor-channel-grid">
+    <article class="card sensor-channel-card sensor-channel-piezo">
+      <header class="sensor-channel-heading">
+        <span class="sensor-channel-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M2 13h4l2-5 4 10 4-12 3 7h3"/></svg>
+        </span>
+        <div><span class="sensor-panel-kicker">ANALOG VIBRATION</span><h3>Piezoelectric sensor</h3></div>
+      </header>
+      <b class="sensor-channel-output" id="piezoLive">Waiting for data</b>
+      <p class="muted small">Current raw value, peak reading, and sensor-reported status.</p>
+    </article>
+    <article class="card sensor-channel-card sensor-channel-mpu">
+      <header class="sensor-channel-heading">
+        <span class="sensor-channel-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M8 7l4-4 4 4M8 17l4 4 4-4"/></svg>
+        </span>
+        <div><span class="sensor-panel-kicker">3-AXIS ACCELEROMETER</span><h3>MPU6050</h3></div>
+      </header>
+      <b class="sensor-channel-output" id="mpuStatus">Waiting for data</b>
+      <p class="muted small">Reports whether acceleration and axis readings are available.</p>
+    </article>
+    <article class="card sensor-channel-card sensor-channel-sw">
+      <header class="sensor-channel-heading">
+        <span class="sensor-channel-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2"/></svg>
+        </span>
+        <div><span class="sensor-panel-kicker">DIGITAL VIBRATION SWITCH</span><h3>SW-420</h3></div>
+      </header>
+      <b class="sensor-channel-output" id="swLive">Waiting for data</b>
+      <p class="muted small">Current trigger state from the digital sensor output.</p>
+    </article>
+  </div>
 </section>
 <section id="bmkg" class="page" hidden>
-<div class="page-intro"><h2>Philippines Earthquake Update</h2><p class="muted">Recent earthquake reports located in and around the Philippines, updated from the USGS catalog.</p></div>
-<div class="bmkg-top card"><div><div class="eyebrow">LATEST PHILIPPINES-REGION REPORT</div><h2 id="bmkgMagnitude">Loading…</h2><p id="bmkgRegion" class="bmkg-region">Fetching recent Philippines earthquake data</p><p class="muted small" id="bmkgTime">—</p></div><div class="bmkg-details"><span>Depth <b id="bmkgDepth">—</b></span><span>Coordinates <b id="bmkgCoords">—</b></span><span>Distance <b id="bmkgDistance">Set location</b></span></div></div>
-<div class="card external-feed"><div class="card-head"><div><h3>Recent earthquakes in the Philippines region</h3><p class="muted small" id="usgsSummary">Loading recent earthquake data…</p></div><button id="usgsRefresh" class="btn">↻ Refresh</button></div><p class="muted small external-disclaimer">USGS catalog events filtered to Philippine geographic bounds. For official local guidance and bulletins, follow PHIVOLCS. This is not a local SEISMONEX sensor reading or alert.</p><div id="usgsList" class="quake-list"><div class="empty">Loading recent Philippines earthquake data…</div></div><p class="source-note">Source: <a href="https://earthquake.usgs.gov/fdsnws/event/1/" target="_blank" rel="noopener">USGS Earthquake Catalog API</a> · past 24 hours within the Philippines region. <a href="https://www.phivolcs.dost.gov.ph/index.php/earthquake/earthquake-information3" target="_blank" rel="noopener">PHIVOLCS Earthquake Information</a></p></div>
+<div class="bmkg-top card"><div class="bmkg-feature-summary"><div class="eyebrow">LATEST PHILIPPINES-REGION REPORT</div><h2 id="bmkgMagnitude">Loading...</h2><p id="bmkgRegion" class="bmkg-region">Fetching recent Philippines earthquake data</p><p class="muted small" id="bmkgTime">—</p></div><div class="bmkg-details"><span>Depth<b id="bmkgDepth">—</b></span><span>Coordinates<b id="bmkgCoords">—</b></span><span>Distance<b id="bmkgDistance">Set location</b></span></div></div>
+<div class="card external-feed"><div class="card-head"><div><h3 class="section-title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>Recent earthquakes in the Philippines region</h3><p class="muted small" id="usgsSummary">Loading recent earthquake data...</p></div><button id="usgsRefresh" class="btn">&#8635; Refresh</button></div><p class="muted small external-disclaimer">USGS catalog events filtered to Philippine geographic bounds. For official local guidance and bulletins, follow PHIVOLCS. This is not a local SEISMONEX sensor reading or alert.</p><div id="usgsList" class="quake-list"><div class="empty">Loading recent Philippines earthquake data...</div></div><p class="source-note">Source: <a href="https://earthquake.usgs.gov/fdsnws/event/1/" target="_blank" rel="noopener">USGS Earthquake Catalog API</a> · all catalog events from the past 30 days within the Philippines region, newest first. <a href="https://www.phivolcs.dost.gov.ph/index.php/earthquake/earthquake-information3" target="_blank" rel="noopener">PHIVOLCS Earthquake Information</a></p></div>
 </section>
-<section id="alerts" class="page" hidden><div class="alert-guide"><div><span class="eyebrow">SAFETY INFORMATION</span><h2>Know what to do</h2><p>Drop, cover, and hold on. Follow instructions from local officials and emergency personnel.</p></div><div class="guide-steps"><b>1. Stay calm</b><b>2. Take cover</b><b>3. Check official updates</b></div></div><div class="card"><div class="card-head"><h3>Active sensor alerts</h3><button id="markRead" class="btn">Acknowledge all</button></div><div id="activeAlerts" class="empty">No active alerts. Monitoring is standing by.</div></div></section>
-<section id="history" class="page" hidden><div class="card"><div class="card-head"><h3>Event history</h3><button id="exportEvents" class="btn">Export filtered CSV</button><div class="filters"><input id="eventSearch" placeholder="Search events"><select id="eventFilter"><option value="">All levels</option><option value="warning">Warning</option><option value="critical">Critical</option></select></div></div><div class="table-wrap"><table><thead><tr><th>Event</th><th>Date & time</th><th>Location</th><th>Severity</th><th>Response</th><th>Details</th></tr></thead><tbody id="allEvents"></tbody></table></div></div></section>
-<section id="contacts" class="page" hidden><div class="card"><div class="card-head"><h3>Emergency contacts</h3><button id="addContact" class="btn primary">+ Add contact</button></div><div id="contactList" class="contact-list"></div></div></section>
+<section id="alerts" class="page safety-page" hidden>
+  <div class="safety-notice">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
+    <p>Stay informed. Follow official advisories from <a href="https://earthquake.phivolcs.dost.gov.ph/" target="_blank" rel="noopener">DOST-PHIVOLCS</a>.</p>
+  </div>
+  <div class="safety-phases">
+    <article class="card safety-phase safety-before">
+      <header class="safety-phase-heading">
+        <span class="safety-phase-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v5c0 5-3 8-8 10-5-2-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.3 2.3 4.7-5"/></svg>
+        </span>
+        <div><h2>Before an Earthquake</h2><p>Be prepared.</p></div>
+      </header>
+      <ul class="safety-list">
+        <li>Know safe spots in each room, away from windows.</li>
+        <li>Secure heavy furniture and appliances.</li>
+        <li>Prepare an emergency go-bag.</li>
+        <li>Practice your family communication plan.</li>
+      </ul>
+    </article>
+    <article class="card safety-phase safety-during">
+      <header class="safety-phase-heading">
+        <span class="safety-phase-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5m0 3h.01"/></svg>
+        </span>
+        <div><h2>During an Earthquake</h2><p>Protect yourself.</p></div>
+      </header>
+      <div class="safety-steps">
+        <article class="safety-step">
+          <b><span>1.</span> DROP</b>
+          <img class="safety-step-illustration" src="./assets/safety-drop.png" alt="">
+          <small>Get low on your hands and knees.</small>
+        </article>
+        <article class="safety-step">
+          <b><span>2.</span> COVER</b>
+          <img class="safety-step-illustration" src="./assets/safety-cover.png" alt="">
+          <small>Cover your head and neck under sturdy furniture.</small>
+        </article>
+        <article class="safety-step">
+          <b><span>3.</span> HOLD ON</b>
+          <img class="safety-step-illustration" src="./assets/safety-hold-on.png" alt="">
+          <small>Hold on to your shelter until the shaking stops.</small>
+        </article>
+      </div>
+      <p class="safety-outdoors">If you are outside, move to an open area away from buildings and power lines.</p>
+    </article>
+    <article class="card safety-phase safety-after">
+      <header class="safety-phase-heading">
+        <span class="safety-phase-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v5c0 5-3 8-8 10-5-2-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.3 2.3 4.7-5"/></svg>
+        </span>
+        <div><h2>After an Earthquake</h2><p>Stay alert.</p></div>
+      </header>
+      <ul class="safety-list">
+        <li>Expect aftershocks; be ready to Drop, Cover, and Hold On.</li>
+        <li>Check for injuries and hazards.</li>
+        <li>Leave damaged buildings and do not re-enter.</li>
+        <li>Follow updates from local authorities.</li>
+      </ul>
+    </article>
+  </div>
+  <div class="safety-resources">
+    <article class="card preparedness-card">
+      <header class="safety-resource-heading">
+        <span class="safety-resource-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l1 13H3L4 8Zm4 0V6a4 4 0 0 1 8 0v2m-4 4v5m-2.5-2.5h5"/></svg>
+        </span>
+        <div><h2>Emergency Preparedness Kit</h2><p>Prepare a go-bag with these essentials:</p></div>
+      </header>
+      <div class="kit-checklist">
+        <label><input type="checkbox"><span>Drinking water</span></label>
+        <label><input type="checkbox"><span>Ready-to-eat food</span></label>
+        <label><input type="checkbox"><span>First-aid kit</span></label>
+        <label><input type="checkbox"><span>Extra clothing and blanket</span></label>
+        <label><input type="checkbox"><span>Personal medicines</span></label>
+        <label><input type="checkbox"><span>Flashlight and batteries</span></label>
+        <label><input type="checkbox"><span>Battery-powered radio</span></label>
+        <label><input type="checkbox"><span>Whistle and power bank</span></label>
+        <label><input type="checkbox"><span>Important documents</span></label>
+      </div>
+      <img class="safety-resource-art kit-art" src="./assets/emergency-kit.png" alt="Emergency preparedness kit">
+    </article>
+    <article class="card official-information">
+      <header class="safety-resource-heading">
+        <span class="safety-resource-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A3.5 3.5 0 0 1 6.5 2H21v17H6.5A3.5 3.5 0 0 0 3 22V5.5Zm0 0A3.5 3.5 0 0 1 6.5 2"/></svg>
+        </span>
+        <div><h2>Official Information</h2><p>Earthquake information and health guidance from official sources.</p></div>
+      </header>
+      <div class="official-links">
+        <a class="official-link" href="https://earthquake.phivolcs.dost.gov.ph/" target="_blank" rel="noopener">
+          <span class="official-link-icon phivolcs-mark" aria-hidden="true">
+            <img src="./assets/dost-phivolcs-logo.png" alt="">
+          </span>
+          <span><b>DOST-PHIVOLCS</b><small>Earthquake information and bulletins</small></span>
+          <svg class="official-link-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+        </a>
+        <a class="official-link" href="https://doh.gov.ph/" target="_blank" rel="noopener">
+          <span class="official-link-icon doh-mark" aria-hidden="true">
+            <img src="./assets/doh-logo.png" alt="">
+          </span>
+          <span><b>Department of Health</b><small>Official health advisories and guidance</small></span>
+          <svg class="official-link-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+        </a>
+      </div>
+      <svg class="safety-resource-art" viewBox="0 0 100 80" aria-hidden="true"><path d="M4 43h19l9-29 17 53 15-42 9 25h23"/></svg>
+    </article>
+  </div>
+  <article class="card active-sensor-alerts">
+    <header class="card-head"><h3>Active sensor alerts</h3><button id="markRead" class="btn" type="button">Acknowledge all</button></header>
+    <div id="activeAlerts" class="empty">No active alerts. Monitoring is standing by.</div>
+  </article>
+</section>
+<section id="history" class="page" hidden>
+  <div class="history-toolbar">
+    <input id="eventSearch" type="search" aria-label="Search events or location" placeholder="Search event or location...">
+    <select id="eventDateFilter" aria-label="Filter by date range">
+      <option value="">Select date range</option>
+      <option value="86400000">Last 24 hours</option>
+      <option value="604800000">Last 7 days</option>
+      <option value="2592000000">Last 30 days</option>
+    </select>
+    <select id="eventFilter" aria-label="Filter by severity">
+      <option value="">All severity levels</option>
+      <option value="warning">Warning</option>
+      <option value="critical">Critical</option>
+    </select>
+    <button id="exportEvents" class="btn history-export" type="button" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>
+      Export CSV
+    </button>
+  </div>
+  <div class="card history-card">
+    <header class="history-panel-header">
+      <div class="history-panel-title">
+        <svg class="history-title-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 13h4l2-5 4 10 4-12 2 7h4"/></svg>
+        <h2>Recorded events</h2>
+        <span class="history-count" id="historyCount">0 events</span>
+        <span class="history-source">Local history</span>
+      </div>
+      <div class="history-legend" aria-label="Event severity legend">
+        <span><i class="critical"></i>Critical</span>
+        <span><i class="warning"></i>Warning</span>
+      </div>
+    </header>
+    <div class="table-wrap history-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Event type</th>
+            <th>Date &amp; time</th>
+            <th>Location</th>
+            <th>Severity</th>
+            <th>Response status</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody id="allEvents"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+<section id="contacts" class="page contacts-page" hidden>
+  <article class="card emergency-hotline">
+    <span class="hotline-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M7 3h3l2 5-2 2a14 14 0 0 0 4 4l2-2 5 2v3c0 1-1 2-2 2C10 19 5 14 5 5c0-1 1-2 2-2Z"/></svg>
+    </span>
+    <div class="hotline-number">
+      <span>National Emergency Hotline</span>
+      <a href="tel:911" aria-label="Call the Philippines National Emergency Hotline at 911">911</a>
+      <small>Philippines</small>
+    </div>
+    <p class="hotline-description">For police, fire, medical, and other emergencies</p>
+  </article>
+  <section class="card local-contacts-panel">
+    <header class="contacts-panel-header">
+      <h3>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-1a6 6 0 0 1 12 0v1Zm12-8a3 3 0 1 0 0-6m1 8a5 5 0 0 1 5 5v1h-4"/></svg>
+        Local response contacts
+      </h3>
+      <button id="addContact" class="btn primary" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        Add contact
+      </button>
+    </header>
+    <div class="contact-suggestions">
+      <button class="contact-suggestion" type="button" data-response-contact="drrmo" aria-label="Edit City/Municipal DRRMO contact details">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6M3 10h18M8 11h.01M12 11h.01M16 11h.01"/></svg>
+        <b>City/Municipal DRRMO</b>
+        <small>Contact details not yet added</small>
+      </button>
+      <button class="contact-suggestion" type="button" data-response-contact="bfp" aria-label="Edit Bureau of Fire Protection contact details">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-4 7-11V5l-7-3-7 3v6c0 7 7 11 7 11Z"/><path d="M12 7c-2 2-2 4 0 6 2-2 2-4 0-6Zm0 6v5m-3 0h6"/></svg>
+        <b>Bureau of Fire Protection</b>
+        <small>Contact details not yet added</small>
+      </button>
+      <button class="contact-suggestion" type="button" data-response-contact="pnp" aria-label="Edit Philippine National Police contact details">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-5"/></svg>
+        <b>Philippine National Police</b>
+        <small>Contact details not yet added</small>
+      </button>
+      <button class="contact-suggestion" type="button" data-response-contact="hospital" aria-label="Edit nearest hospital contact details">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V7l9-4 9 4v14M3 11h18M9 21v-6h6v6"/><path d="M12 8v5m-2.5-2.5h5"/></svg>
+        <b>Nearest hospital</b>
+        <small>Contact details not yet added</small>
+      </button>
+    </div>
+    <h4 id="savedContactsHeading" class="saved-contacts-heading" hidden>Your saved contacts</h4>
+    <div id="contactList" class="contact-list"></div>
+    <p class="contact-guidance">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
+      Confirm local contact details with your LGU or local DRRMO before use.
+    </p>
+  </section>
+  <aside class="emergency-reminder">
+    <span aria-hidden="true">!</span>
+    <div>
+      <b>Emergency reminder</b>
+      <small>Provide your exact location and follow dispatcher instructions.</small>
+    </div>
+  </aside>
+</section>
 <section id="settings" class="page" hidden><form id="settingsForm" class="settings">
 <article class="card"><h3>Monitoring preferences</h3><label>Registered sensor location<input id="settingLocation" placeholder="e.g. Danao, Cebu"></label><div class="form-row"><label>Latitude<input id="settingLat" type="number" step="any" min="-90" max="90" placeholder="e.g. 10.52"></label><label>Longitude<input id="settingLon" type="number" step="any" min="-180" max="180" placeholder="e.g. 123.93"></label></div><p class="muted small">Coordinates are optional and used only to calculate distance to reported epicenters.</p><div class="form-row"><label>Warning threshold (g)<input id="settingWarn" type="number" step=".01" min="0" required></label><label>Critical threshold (g)<input id="settingCrit" type="number" step=".01" min="0" required></label></div><p class="muted small">Experimental prototype thresholds; not official earthquake intensity classifications.</p></article>
 <article class="card"><h3>Sensor health &amp; baseline check</h3><p class="muted small">Check that readings are arriving and measure normal stationary sensor noise. Keep the device still during the 10-second baseline check.</p><div class="health-grid"><div><span>Connection</span><b id="healthConnection">Waiting for data</b></div><div><span>Reading quality</span><b id="healthQuality">Not checked</b></div><div><span>Baseline noise</span><b id="healthBaseline">Not calibrated</b></div><div><span>Last check</span><b id="healthCalibratedAt">—</b></div></div><div class="calibration-actions"><button id="calibrateSensor" class="btn" type="button">Capture 10-second baseline</button><span id="calibrationMessage" class="muted small" aria-live="polite">Baseline checks help review thresholds; they do not certify earthquake detection.</span></div><div id="calibrationSuggestion" class="calibration-suggestion" hidden><span id="calibrationSuggestionText"></span><button id="applyCalibration" class="btn" type="button">Use suggested thresholds</button></div></article>
 <article class="card"><h3>Notifications</h3><label class="switchline">In-app notifications <input id="notifyOn" type="checkbox" checked></label><p class="muted small">External SMS or messaging is not configured by this web app.</p></article><button class="btn primary" type="submit">Save settings</button></form></section>
 </div></div>
-<dialog id="contactDialog"><form id="contactForm" method="dialog"><div class="card-head"><h3>Add emergency contact</h3><button class="close" value="cancel">×</button></div><label>Full name<input id="contactName" required></label><label>Organization<input id="contactOrg" required></label><label>Role<input id="contactRole" required></label><label>Phone number<input id="contactPhone" required></label><label>Email address<input id="contactEmail" type="email" required></label><div class="dialog-actions"><button value="cancel" class="btn">Cancel</button><button class="btn primary" value="default">Save contact</button></div></form></dialog>
-<dialog id="loginDialog"><form id="loginForm" method="dialog"><div class="card-head"><h3>Sign in</h3><button class="close" value="cancel" type="submit" formnovalidate>×</button></div><p class="muted small">Sign in is optional. The monitoring dashboard remains available without an account.</p><label>Email address<input id="email" type="email" required autocomplete="username"></label><label>Password<input id="password" type="password" required autocomplete="current-password"></label><p id="loginErr" class="err"></p><div class="dialog-actions"><button value="cancel" class="btn" type="submit" formnovalidate>Cancel</button><button class="btn primary" value="default" type="submit">Sign in</button></div></form></dialog>
+<dialog id="contactDialog"><form id="contactForm" method="dialog"><div class="card-head"><h3 id="contactDialogTitle">Add emergency contact</h3><button id="closeContactDialog" class="close" type="button" aria-label="Close dialog">×</button></div><label>Full name<input id="contactName" required></label><label>Organization<input id="contactOrg" required></label><label>Role<input id="contactRole" required></label><label>Phone number<input id="contactPhone" required></label><label>Email address<input id="contactEmail" type="email" required></label><div class="dialog-actions"><button id="cancelContact" type="button" class="btn">Cancel</button><button id="saveContact" class="btn primary" value="default">Save contact</button></div></form></dialog>
+<dialog id="responseContactDialog"><form id="responseContactForm" method="dialog"><div class="card-head"><h3 id="responseContactDialogTitle">Edit contact details</h3><button id="closeResponseContactDialog" class="close" type="button" aria-label="Close dialog">×</button></div><label>Contact person<input id="responseContactPerson" autocomplete="name"></label><label>Phone number<input id="responseContactPhone" type="tel" autocomplete="tel"></label><label>Email address<input id="responseContactEmail" type="email" autocomplete="email"></label><div class="dialog-actions"><button id="cancelResponseContact" type="button" class="btn">Cancel</button><button id="saveResponseContact" class="btn primary" value="default">Save details</button></div></form></dialog>
+<dialog id="loginDialog"><form id="loginForm" method="dialog"><div class="card-head"><h3>Sign in</h3><button class="close" value="cancel" type="submit" formnovalidate aria-label="Close dialog">×</button></div><p class="muted small">Sign in is optional. The monitoring dashboard remains available without an account.</p><label>Email address<input id="email" type="email" required autocomplete="username"></label><label>Password<input id="password" type="password" required autocomplete="current-password"></label><p id="loginErr" class="err"></p><div class="dialog-actions"><button value="cancel" class="btn" type="submit" formnovalidate>Cancel</button><button class="btn primary" value="default" type="submit">Sign in</button></div></form></dialog>
 <div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script><script type="module" src="app.js"></script>
 </body></html>
